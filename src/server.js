@@ -1,26 +1,31 @@
 ﻿const express = require('express');
-const { createRateLimiter } = require('./middleware/rateLimiter');
+const createRateLimiter = require('./middleware/rateLimiter');
 
 const app = express();
 app.use(express.json());
 
+// Configure rate limiter: max 5 requests per 60 seconds
 const apiLimiter = createRateLimiter({
-  windowMs: 15 * 1000,
+  windowMs: 60 * 1000,
   maxRequests: 5,
 });
 
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ status: 'ok', message: 'Public endpoint accessible' });
+// Public endpoint (no rate limit)
+app.get('/api/public', (req, res) => {
+  res.status(200).json({
+    message: 'Welcome to the public endpoint! No rate limit applied here.',
+  });
 });
 
-app.get('/api/data', apiLimiter, (req, res) => {
+// Protected endpoint (rate limited)
+app.get('/api/protected', apiLimiter, (req, res) => {
   res.status(200).json({
-    success: true,
-    data: 'Protected API payload',
+    message: 'Success! You accessed the protected resource.',
     timestamp: new Date().toISOString(),
   });
 });
 
+// Only start listening if run directly (prevents port conflicts during Jest tests)
 if (require.main === module) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
@@ -28,4 +33,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app };
+module.exports = app;

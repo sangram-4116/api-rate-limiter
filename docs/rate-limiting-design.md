@@ -1,21 +1,23 @@
-﻿# API Rate Limiting Design & Architecture
+﻿# Rate Limiting Architecture & Design Document
 
 ## 1. Algorithm Choice: Sliding Window Log
-We chose **Sliding Window Log** over Fixed Window Counter and Token Bucket:
-- **No Boundary Bursts:** Fixed Window Counters allow double the limit across window boundaries. Sliding Window Log checks timestamps strictly within `[now - windowMs, now]`.
-- **High Precision:** Each request timestamp is validated individually against the rolling window.
+We selected the **Sliding Window Log** algorithm over Fixed Window Counter and Token Bucket:
+- **Why Sliding Window Log?** Fixed Window Counters suffer from boundary burst issues (allowing up to 2x traffic around window reset edges). Sliding Window Log records exact request timestamps per client and dynamically filters timestamps older than `now - windowMs`, guaranteeing strict enforcement across any rolling interval.
+- **Trade-offs:** Stores individual timestamps per request (`O(N)` memory per active client) rather than a single counter (`O(1)`), providing superior accuracy for moderate request limits.
 
-| Algorithm | Memory Cost | Boundary Burst Protection | Precision |
-| :--- | :--- | :--- | :--- |
-| Fixed Window Counter | Low ($O(1)$) | Vulnerable at edges | Moderate |
-| **Sliding Window Log** | Moderate ($O(N)$) | **Strict protection** | **Exact** |
-| Token Bucket | Low ($O(1)$) | Allows controlled bursts | High |
-
-## 2. Storage Strategy & Performance Trade-offs
-- **In-Memory `Map`:** Ideal for single-node deployments with sub-millisecond read/write latency and zero external dependencies.
-- **Garbage Collection:** A background interval purges stale client keys every `windowMs` to prevent unbounded memory growth.
-- **Horizontal Scaling Path:** In a multi-server cluster, swap the `Map` with **Redis Sorted Sets (`ZSET`)** using `ZREMRANGEBYSCORE`, `ZCARD`, and `ZADD` inside an atomic Lua script.
+## 2. Storage Strategy
+- **Current Implementation:** In-memory JavaScript `Map` (`clientId -> timestamp[]`), offering sub-millisecond `O(1)` lookup performance with zero external infrastructure dependencies.
+- **Client Identification:** Prioritizes the `x-api-key` HTTP header for authenticated API consumers, falling back to the client's IP address (`req.ip`) for unauthenticated traffic.
+- **Production Scaling Path:** For multi-instance distributed deployments, this `Map` can be replaced with **Redis** Sorted Sets (`ZADD`, `ZREMRANGEBYSCORE`, `ZCARD`) to share rate-limit state across servers.
 
 ## 3. Configuration Parameters
-- `windowMs`: Duration of the rolling window in milliseconds (default: `60000`).
-- `maxRequests`: Maximum permitted requests per client within `windowMs` (default: `5`).
+| Parameter | Default Value | Description |
+| :--- | :--- | :--- |
+| `windowMs` | `60000` (60s) | Rolling time frame in milliseconds during which requests are counted. |
+| `maxRequests` | `5` | Maximum number of requests permitted per client within `windowMs`. |
+
+## 4. HTTP Response Headers & Status Codes
+- `X-RateLimit-Limit`: Maximum requests allowed in the current window.
+- `X-RateLimit-Remaining`: Remaining requests available before throttling.
+- `X-RateLimit-Reset`: Unix epoch timestamp (in seconds) when the oldest request expires.
+- `HTTP 429 Too Many Requests`: Returned along with a `Retry-After` header whenever `maxRequests` is exceeded.
