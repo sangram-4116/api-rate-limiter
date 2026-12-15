@@ -1,5 +1,22 @@
 ﻿
 > api-rate-limiter@1.0.0 test
-> echo "Error: no test specified" && exit 1
+> jest --verbose
 
-"Error: no test specified" 
+node.exe : PASS tests/rateLimiter.test.js (5.206 s)
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PASS tests/rateLimiter.test.js (5.206 s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  Sliding Window Rate Limiter Middleware
+    ΓêÜ allows requests under limit and sets X-RateLimit headers (55 ms)
+    ΓêÜ returns HTTP 429 when concurrent requests exceed maxRequests (16 ms)
+    ΓêÜ isolates rate limits per x-api-key header (15 ms)
+    ΓêÜ resets quota after rolling window expires (368 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       4 passed, 4 total
+Snapshots:   0 total
+Time:        6.446 s
+Ran all test suites.
